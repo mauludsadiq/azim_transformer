@@ -1,0 +1,42 @@
+use axum::{routing::post, Json, Router};
+use std::net::SocketAddr;
+
+mod types;
+mod canon;
+mod fardbits_client;
+
+use types::*;
+use canon::*;
+use fardbits_client::*;
+
+#[tokio::main]
+async fn main() {
+    let app = Router::new()
+        .route("/assist/canonicalize", post(canonicalize));
+
+    let addr: SocketAddr = "127.0.0.1:9409".parse().unwrap();
+    println!("azim listening on http://{}", addr);
+    axum::serve(tokio::net::TcpListener::bind(addr).await.unwrap(), app).await.unwrap();
+}
+
+async fn canonicalize(Json(req): Json<CanonicalizeReq>) -> Json<CanonicalizeResp> {
+    let jur = req.jurisdiction.as_deref().unwrap_or("FDA.US.2025");
+    req.evidence.ensure_supported().map_err(|e| (axum::http::StatusCode::BAD_REQUEST, e))?;
+    let _pdf = req.evidence.support.used_pdf_digest();
+    let draft = canon_drug_trial(jur, &req.evidence);
+
+    let prov = req.evidence.provenance.clone();
+    let proposal_digest = fardbits_digest(&draft, &prov).await.unwrap();
+
+    let proposal_id = uuid::Uuid::new_v4().to_string();
+    let resp = CanonicalizeResp {
+        proposal_id,
+        canonical_draft: draft.clone(),
+        policy_checks: draft.policy_checks.clone(),
+        confidence: draft.confidence,
+        proposal_digest: proposal_digest.clone(),
+        mu: FARDBITS_MU.to_string(),
+        advice_sig: format!("ed25519:azim.v1:{}", proposal_digest),
+    };
+    Json(resp)
+}

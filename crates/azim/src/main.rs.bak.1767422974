@@ -1,0 +1,82 @@
+use axum::{http::StatusCode, routing::post, Json, Router};
+
+mod canon;
+mod chat;
+mod fardbits_client;
+mod types;
+use canon::canon_drug_trial;
+use types::{CanonicalizeReq, CanonicalizeResp};
+
+async fn chat_legacy(
+    axum::extract::Json(req): axum::extract::Json<crate::types::ChatReq>,
+) -> Result<axum::extract::Json<crate::types::ChatResp>, (axum::http::StatusCode, String)> {
+    let mode = "conversational";
+    let t = req.message.trim();
+
+    let reply = if t.is_empty() {
+        "This is Azim. What do you want to talk about?".to_string()
+    } else if t.to_lowercase().starts_with("let\x27s talk about ") {
+        let topic = t[15..].trim();
+        if topic.is_empty() {
+            "What do you want to talk about?".to_string()
+        } else {
+            format!("What do you want to know about {}?", topic)
+        }
+    } else {
+        "What do you want to know?".to_string()
+    };
+
+    let session_id = req.session_id.unwrap_or_else(|| "local".to_string());
+
+    let resp = crate::types::ChatResp {
+        session_id,
+        reply,
+        mode: mode.to_string(),
+        sources: Vec::new(),
+        confidence: None,
+    };
+
+    Ok(axum::extract::Json(resp))
+}
+
+async fn canonicalize(
+    Json(req): Json<CanonicalizeReq>,
+) -> Result<Json<CanonicalizeResp>, (StatusCode, String)> {
+    let jur = req.jurisdiction.as_deref().unwrap_or("FDA.US.2025");
+
+    req.evidence
+        .ensure_supported()
+        .map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+
+    let draft = canon_drug_trial(jur, &req.evidence);
+
+    let proposal_digest = fardbits_client::fardbits_digest(&draft, &req.evidence.provenance)
+        .await
+        .map_err(|e| (StatusCode::BAD_GATEWAY, e.to_string()))?;
+
+    let advice_sig = fardbits_client::sign_advice("azim.v1", &proposal_digest);
+
+    let resp = CanonicalizeResp {
+        proposal_id: uuid::Uuid::new_v4().to_string(),
+        canonical_draft: draft.clone(),
+        policy_checks: draft.policy_checks.clone(),
+        confidence: draft.confidence,
+        proposal_digest,
+        mu: fardbits_client::FARDBITS_MU.to_string(),
+        advice_sig,
+    };
+
+    Ok(Json(resp))
+}
+
+#[tokio::main]
+async fn main() {
+    let app = Router::new()
+        .route("/assist/canonicalize", post(canonicalize))
+        .route("/chat", post(chat::chat));
+
+    let addr: std::net::SocketAddr = "127.0.0.1:9409".parse().unwrap();
+    let listener = tokio::net::TcpListener::bind(addr).await.unwrap();
+
+    axum::serve(listener, app.into_service()).await.unwrap();
+}

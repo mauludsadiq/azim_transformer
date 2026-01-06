@@ -1,0 +1,106 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Deserialize, Clone)]
+pub struct Provenance {
+    pub digest: String,
+    pub page: Option<i32>,
+}
+
+#[derive(Deserialize, Clone)]
+pub struct Support {
+    pub pdf_digest: String,
+    pub n_participants: u32,
+    pub efficacy_estimate: f32,
+    pub adverse_events: Vec<String>,
+}
+
+#[derive(Deserialize, Clone)]
+pub struct Evidence {
+    pub r#type: String,  // "drug_trial.v1"
+    pub subject: String, // "subject:..."
+    pub support: Support,
+    pub provenance: Vec<Provenance>,
+}
+
+#[derive(Deserialize)]
+pub struct CanonicalizeReq {
+    pub evidence: Evidence,
+    pub jurisdiction: Option<String>,
+}
+
+#[derive(Serialize, Clone)]
+pub struct PolicyCheck {
+    pub id: String,
+    pub ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+#[derive(Serialize, Clone)]
+pub struct CanonicalDraft {
+    pub jurisdiction: String,
+    pub subject: String,
+    pub canonical: serde_json::Value,
+    pub proposal: bool,
+    pub policy_checks: Vec<PolicyCheck>,
+    pub confidence: f32,
+    pub sources: Vec<String>,
+}
+
+#[derive(Serialize)]
+pub struct CanonicalizeResp {
+    pub proposal_id: String,
+    pub canonical_draft: CanonicalDraft,
+    pub policy_checks: Vec<PolicyCheck>,
+    pub confidence: f32,
+    pub proposal_digest: String,
+    pub mu: String,
+    pub advice_sig: String,
+}
+
+impl Evidence {
+    pub fn ensure_supported(&self) -> Result<(), String> {
+        if self.r#type != "drug_trial.v1" {
+            return Err(format!("unsupported evidence type: {}", self.r#type));
+        }
+        if !self.subject.starts_with("subject:") {
+            return Err("subject must start with 'subject:'".to_string());
+        }
+        if self.support.n_participants == 0 {
+            return Err("n_participants must be > 0".to_string());
+        }
+        if !(0.0..=1.0).contains(&self.support.efficacy_estimate) {
+            return Err("efficacy_estimate must be in [0,1]".to_string());
+        }
+        Ok(())
+    }
+}
+
+impl Support {
+    pub fn used_pdf_digest(&self) -> &str {
+        self.pdf_digest.as_str()
+    }
+}
+
+#[derive(serde::Deserialize)]
+pub struct ChatReq {
+    pub session_id: Option<String>,
+    pub message: String,
+}
+
+#[derive(serde::Serialize, Clone)]
+pub struct SourceView {
+    pub title: String,
+    pub url: String,
+    pub snippet: String,
+}
+
+#[derive(serde::Serialize)]
+pub struct ChatResp {
+    pub session_id: String,
+    pub reply: String,
+    pub mode: String,
+    pub sources: Vec<SourceView>,
+    pub confidence: Option<f64>,
+}
+

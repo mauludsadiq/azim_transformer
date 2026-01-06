@@ -1,0 +1,12 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/retriever",
+    "crates/runlock",
+  "crates/transformer",
+  "crates/fardbits",
+  "crates/azim",
+  "crates/gradcheck_xor",
+  "crates/sft_dpo_core",
+
+]

@@ -1,0 +1,24 @@
+[package]
+name = "azim"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "azim"
+path = "src/main.rs"
+
+[dependencies]
+
+retriever = { path = "../retriever" }
+anyhow = "1"
+axum = "0.7"
+clap = { version = "4", features = ["derive"] }
+ed25519-dalek = { version = "2", features = ["rand_core"] }
+rand = "0.8"
+reqwest = { version = "0.12", features = ["json", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+
+

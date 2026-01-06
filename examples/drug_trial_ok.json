@@ -1,0 +1,22 @@
+{
+  "jurisdiction": "FDA.US.2025",
+  "evidence": {
+    "type": "drug_trial.v1",
+    "subject": "subject:e5f6g7h8",
+    "support": {
+      "pdf_digest": "pdf:demo123",
+      "n_participants": 1500,
+      "efficacy_estimate": 0.87,
+      "adverse_events": [
+        "nausea",
+        "headache"
+      ]
+    },
+    "provenance": [
+      {
+        "digest": "pdf:demo123",
+        "page": 12
+      }
+    ]
+  }
+}
