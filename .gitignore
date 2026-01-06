@@ -3,3 +3,10 @@
 .DS_Store
 .vscode/.cache
 artifacts/
+
+# accidental editor/patch artifacts
+*.bak
+*.bak.*
+*.bak_*
+*~
+=
