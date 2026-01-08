@@ -65,6 +65,9 @@ pub async fn chat(State(st): State<Arc<AppState>>, Json(req): Json<ChatReq>) -> 
 
     let effective = if msg.is_empty() {
         sess.topic.clone().unwrap_or_else(|| "anything".to_string())
+    } else if sess.topic.is_some() && looks_factual(&msg) {
+        let t = sess.topic.clone().unwrap();
+        format!("{} {}", msg, t)
     } else {
         msg.clone()
     };
