@@ -72,7 +72,7 @@ pub async fn chat(State(st): State<Arc<AppState>>, Json(req): Json<ChatReq>) -> 
     if looks_factual(&effective) {
         let got = st.retriever.retrieve(&effective).await;
 
-        match got {
+        let (reply, views_vec) = match got {
             Ok(srcs) if !srcs.is_empty() => {
                 let views: Vec<SourceView> = srcs
                     .iter()
@@ -82,7 +82,7 @@ pub async fn chat(State(st): State<Arc<AppState>>, Json(req): Json<ChatReq>) -> 
                     })
                     .collect();
 
-                let mut reply = String::new();
+                let mut r = String::new();
                 if let Some(s0) = srcs.get(0) {
                     let first = s0
                         .snippet
@@ -92,41 +92,37 @@ pub async fn chat(State(st): State<Arc<AppState>>, Json(req): Json<ChatReq>) -> 
                         .trim()
                         .to_string();
                     if !first.is_empty() {
-                        reply.push_str(&first);
-                        reply.push_str("\n\n");
+                        r.push_str(&first);
+                        r.push_str("\n\n");
                     }
                 }
-                reply.push_str("Ask a specific follow-up and Azim will keep using these sources.");
-
-                let head = views[0].clone();
-                let tail = views.into_iter().skip(1).collect::<Vec<_>>();
-                let sources = NonEmptyVec::new(head, tail);
-
-                sess.turns.push(("user".to_string(), effective));
-                sess.turns.push(("azim".to_string(), reply.clone()));
-
-                return Json(ChatResp::Factual {
-                    session_id: sid,
-                    reply,
-                    sources,
-                    confidence: None,
-                });
+                r.push_str("Ask a specific follow-up and Azim will keep using these sources.");
+                (r, views)
             }
-            _ => {
-                let reply = "I could not find a trusted source for that query. Rephrase as a topic (example: 'snow') or ask a narrower question."
-                    .to_string();
+            _ => (
+                "I could not find a trusted source for that query. Rephrase as a topic (example: 'snow') or ask a narrower question."
+                    .to_string(),
+                Vec::new(),
+            ),
+        };
 
-                sess.turns.push(("user".to_string(), effective));
-                sess.turns.push(("azim".to_string(), reply.clone()));
+        sess.turns.push(("user".to_string(), effective));
+        sess.turns.push(("azim".to_string(), reply.clone()));
 
-                return Json(ChatResp::Refusal {
-                    session_id: sid,
-                    reply,
-                    sources: EmptyVec::new(),
-                    confidence: None,
-                });
-            }
-        }
+        return Json(match NonEmptyVec::from_vec(views_vec) {
+            Some(ne) => ChatResp::Factual {
+                session_id: sid,
+                reply,
+                sources: ne,
+                confidence: None,
+            },
+            None => ChatResp::Refusal {
+                session_id: sid,
+                reply,
+                sources: EmptyVec::new(),
+                confidence: None,
+            },
+        });
     }
 
     let t = sess.topic.clone().unwrap_or_else(|| "that".to_string());
